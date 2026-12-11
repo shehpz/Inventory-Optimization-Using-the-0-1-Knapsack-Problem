@@ -1,65 +1,86 @@
 package Project_1;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
+// 0/1 Knapsack project: solve the same problem with three different algorithms
+// and compare their value and running time.
 public class Main {
 
-    public static void main(String[] args) {
-        DatasetGenerator generator = new DatasetGenerator(20261216L);
+    static Random random = new Random(20261216L); // fixed seed = same data every run
 
-        DynamicProgrammingSolver dpSolver = new DynamicProgrammingSolver();
-        GreedySolver greedySolver = new GreedySolver();
-        DivideAndConquerSolver dcSolver = new DivideAndConquerSolver();
+    // Creates 'count' random items.
+    static List<Item> generateItems(int count, String prefix) {
+        List<Item> items = new ArrayList<>();
+        for (int i = 1; i <= count; i++) {
+            int weight = random.nextInt(25) + 1;       // 1..25
+            int value = random.nextInt(141) + 10;      // 10..150
+            items.add(new Item(i, prefix + "_Item_" + i, weight, value)); // ID + name
+        }
+        return items;
+    }
 
-        // Test Dataset_1 (20-30 items)
-        List<Item> dataset1 = generator.generateDataset1();
-        int capacity1 = generator.calculateCapacity(dataset1, 0.45);
-        System.out.println("=== DATASET_1 (Items: " + dataset1.size() + ", Capacity: " + capacity1 + ") ===");
+    // Capacity = 45% of the total weight of all items.
+    static int calculateCapacity(List<Item> items) {
+        int total = 0;
+        for (Item item : items) {
+            total += item.getWeight();
+        }
+        return (int) (total * 0.45);
+    }
 
-        OptimizationResult dp1 = dpSolver.solve(dataset1, capacity1);
-        OptimizationResult greedy1 = greedySolver.solve(dataset1, capacity1);
+    // Returns the quality as a percentage string, e.g. "99.97%".
+    static String quality(int value, int optimal) {
+        return String.format("%.2f%%", 100.0 * value / optimal);
+    }
 
-        printResult(dp1);
-        printResult(greedy1);
-        
-        
-        // We were trying solve with dcsolver but it's taking a lot of time. So we are using try catch if time past 1 minute we throw timeout error.
-        try {
-            long deadline1 = System.currentTimeMillis() + 60_000L;
-            OptimizationResult dc1 = dcSolver.solveWithDeadline(dataset1, capacity1, deadline1);
-            printResult(dc1);
-        } catch (RuntimeException e) {
-            System.out.println("Divide and Conquer Error: " + e.getMessage());
+    // Runs all three algorithms on one dataset and prints the results.
+    static void runTest(String title, List<Item> items, boolean showChosen) {
+        int capacity = calculateCapacity(items);
+        System.out.println("=== " + title + " (Items: " + items.size() + ", Capacity: " + capacity + ") ===");
+
+        Result dp = new DynamicProgrammingSolver().solve(items, capacity);
+        dp.print();
+        Result greedy = new GreedySolver().solve(items, capacity);
+        greedy.print();
+
+        // Divide and Conquer may be too slow, so it has a 1 minute limit.
+        Result dc = new DivideAndConquerSolver().solve(items, capacity, 60_000L);
+        if (dc == null) {
+            System.out.println("Divide and Conquer | Timeout (more than 1 minute)");
+        } else {
+            dc.print();
         }
 
+        // Solution quality = algorithm value / optimal value (Dynamic Programming is optimal).
+        System.out.println("--- Solution quality (compared to optimal) ---");
+        System.out.println("Dynamic Programming: " + quality(dp.totalValue, dp.totalValue));
+        System.out.println("Greedy: " + quality(greedy.totalValue, dp.totalValue));
+        if (dc != null) {
+            System.out.println("Divide and Conquer: " + quality(dc.totalValue, dp.totalValue));
+        } else {
+            System.out.println("Divide and Conquer: N/A (timeout)");
+        }
         System.out.println();
 
-        // Test Dataset_2 (150-300 items)
-        List<Item> dataset2 = generator.generateDataset2();
-        int capacity2 = generator.calculateCapacity(dataset2, 0.45);
-        System.out.println("=== DATASET_2 (Items: " + dataset2.size() + ", Capacity: " + capacity2 + ") ===");
-
-        OptimizationResult dp2 = dpSolver.solve(dataset2, capacity2);
-        OptimizationResult greedy2 = greedySolver.solve(dataset2, capacity2);
-
-        printResult(dp2);
-        printResult(greedy2);
-
-        try {
-            long deadline2 = System.currentTimeMillis() + 60_000L;
-            OptimizationResult dc2 = dcSolver.solveWithDeadline(dataset2, capacity2, deadline2);
-            printResult(dc2);
-        } catch (RuntimeException e) {
-            System.out.println("Divide and Conquer Error: " + e.getMessage());
+        // Separate list: which items each algorithm chose (only for dataset 1).
+        if (showChosen) {
+            System.out.println("--- Chosen items ---");
+            dp.printChosen();
+            greedy.printChosen();
+            if (dc != null) {
+                dc.printChosen();
+            }
+            System.out.println();
         }
     }
 
-    private static void printResult(OptimizationResult result) {
-        System.out.println(
-                result.getAlgorithmName()
-                        + " | Value: " + result.getTotalValue()
-                        + " | Selected Items: " + result.getSelectedItemCount()
-                        + " | Time (ms): " + result.getExecutionTimeMillis()
-        );
+    public static void main(String[] args) {
+        // Dataset 1: small (20-30 items)
+        runTest("DATASET 1", generateItems(random.nextInt(11) + 20, "D1"), true);
+
+        // Dataset 2: large (150-300 items)
+        runTest("DATASET 2", generateItems(random.nextInt(151) + 150, "D2"), false);
     }
 }

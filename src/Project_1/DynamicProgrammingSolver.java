@@ -1,63 +1,48 @@
 package Project_1;
-import java.util.*;
 
+import java.util.List;
 
+// DYNAMIC PROGRAMMING: builds a table of best answers for smaller problems.
+// dp[i][w] = best value using only the first i items with a bag of size w.
+// Always optimal. Time and memory: O(n * capacity).
 public class DynamicProgrammingSolver {
-	public OptimizationResult solve(List<Item> items, int capacity) {
-        long startTime = System.nanoTime();
 
-        if (items == null || items.isEmpty() || capacity <= 0) {
-            long elapsed = System.nanoTime() - startTime;
-            return new OptimizationResult(
-                    "Dynamic Programming",
-                    0,
-                    0,
-                    Collections.emptyList(),
-                    elapsed
-            );
-        }
-
+    public Result solve(List<Item> items, int capacity) {
+        long start = System.nanoTime();
         int n = items.size();
         int[][] dp = new int[n + 1][capacity + 1];
 
+        // Fill the table row by row.
         for (int i = 1; i <= n; i++) {
-            Item currentItem = items.get(i - 1);
-            int weight = currentItem.getWeight();
-            int value = currentItem.getValue();
-
+            Item item = items.get(i - 1);
             for (int w = 0; w <= capacity; w++) {
-                if (weight <= w) {
-                    int includeValue = value + dp[i - 1][w - weight];
-                    int excludeValue = dp[i - 1][w];
-                    dp[i][w] = Math.max(includeValue, excludeValue);
-                } else {
-                    dp[i][w] = dp[i - 1][w];
+                dp[i][w] = dp[i - 1][w];                 // option 1: skip the item
+                if (item.getWeight() <= w) {             // option 2: take it (if it fits)
+                    int take = item.getValue() + dp[i - 1][w - item.getWeight()];
+                    dp[i][w] = Math.max(dp[i][w], take); // keep the better option
                 }
             }
         }
 
-        List<Item> selectedItems = new ArrayList<>();
-        int remainingCapacity = capacity;
+        // Go backwards through the table to find which items were taken.
+        int w = capacity;
         int totalWeight = 0;
-
-        for (int i = n; i >= 1 && remainingCapacity > 0; i--) {
-            if (dp[i][remainingCapacity] != dp[i - 1][remainingCapacity]) {
-                Item selected = items.get(i - 1);
-                selectedItems.add(selected);
-                remainingCapacity -= selected.getWeight();
-                totalWeight += selected.getWeight();
+        int count = 0;
+        List<Item> chosen = new java.util.ArrayList<>();
+        for (int i = n; i >= 1; i--) {
+            if (dp[i][w] != dp[i - 1][w]) {  // value changed, so item i was taken
+                Item item = items.get(i - 1);
+                w -= item.getWeight();
+                totalWeight += item.getWeight();
+                count++;
+                chosen.add(item);
             }
         }
 
-        Collections.reverse(selectedItems);
-        long elapsed = System.nanoTime() - startTime;
-
-        return new OptimizationResult(
-                "Dynamic Programming",
-                dp[n][capacity],
-                totalWeight,
-                selectedItems,
-                elapsed
-        );
+        double timeMs = (System.nanoTime() - start) / 1_000_000.0;
+        Result r = new Result("Dynamic Programming", dp[n][capacity], totalWeight, count, timeMs);
+        java.util.Collections.reverse(chosen);
+        r.chosenItems = chosen;
+        return r;
     }
 }

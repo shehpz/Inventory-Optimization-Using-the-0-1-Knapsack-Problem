@@ -1,89 +1,73 @@
 package Project_1;
 
+import java.util.List;
 
-import java.util.*;
-
-
+// DIVIDE AND CONQUER (brute force recursion): for each item, split the problem in two:
+//   1) do not take the item   2) take the item
+// and return the better of the two. Always optimal, but O(2^n), so it is very slow
+// for big inputs. That is why we stop it after a time limit.
 public class DivideAndConquerSolver {
 
-    private static class BranchResult {
-        final int value;
-        final int weight;
-        final List<Item> items;
+    private long deadline;       // time (in ms) after which we give up
+    private boolean timedOut;    // becomes true if we ran out of time
 
-        BranchResult(int value, int weight, List<Item> items) {
-            this.value = value;
-            this.weight = weight;
-            this.items = items;
+    // Returns null if the time limit was exceeded.
+    public Result solve(List<Item> items, int capacity, long timeLimitMs) {
+        long start = System.nanoTime();
+        deadline = System.currentTimeMillis() + timeLimitMs;
+        timedOut = false;
+
+        int bestValue = bestValue(items, 0, capacity);
+        if (timedOut) {
+            return null;
         }
+
+        double timeMs = (System.nanoTime() - start) / 1_000_000.0;
+        // This version only computes the best value (not which items were chosen).
+        Result r = new Result("Divide and Conquer", bestValue, -1, -1, timeMs);
+
+        // Find which items were chosen (not included in the measured time).
+        deadline = Long.MAX_VALUE;
+        int remaining = capacity;
+        int currentBest = bestValue;
+        int totalWeight = 0;
+        for (int i = 0; i < items.size(); i++) {
+            if (bestValue(items, i + 1, remaining) == currentBest) {
+                continue; // skipping item i still gives the best value
+            }
+            Item item = items.get(i);
+            r.chosenItems.add(item);
+            remaining -= item.getWeight();
+            totalWeight += item.getWeight();
+            currentBest -= item.getValue();
+        }
+        r.totalWeight = totalWeight;
+        r.itemCount = r.chosenItems.size();
+        return r;
     }
 
-    public OptimizationResult solve(List<Item> items, int capacity) {
-        // Default 60 seconds timeout if called without an explicit deadline
-        return solveWithDeadline(items, capacity, System.currentTimeMillis() + 60_000L);
-    }
-
-    public OptimizationResult solveWithDeadline(List<Item> items, int capacity, long deadlineMillis) {
-        long startTime = System.nanoTime();
-
-        if (items == null || items.isEmpty() || capacity <= 0) {
-            long elapsed = System.nanoTime() - startTime;
-            return new OptimizationResult(
-                    "Divide and Conquer",
-                    0,
-                    0,
-                    Collections.emptyList(),
-                    elapsed
-            );
+    // Best value we can get from items[index..end] with the given free capacity.
+    private int bestValue(List<Item> items, int index, int capacity) {
+        if (System.currentTimeMillis() > deadline) {
+            timedOut = true;
+            return 0;
+        }
+        // Base case: no items left.
+        if (index == items.size()) {
+            return 0;
         }
 
-        BranchResult best = solveRecursive(items, 0, capacity, deadlineMillis);
-        List<Item> selectedItems = new ArrayList<>(best.items);
-        Collections.reverse(selectedItems);
+        // Sub-problem 1: skip this item.
+        int skip = bestValue(items, index + 1, capacity);
 
-        long elapsed = System.nanoTime() - startTime;
-
-        return new OptimizationResult(
-                "Divide and Conquer",
-                best.value,
-                best.weight,
-                selectedItems,
-                elapsed
-        );
-    }
-
-    private BranchResult solveRecursive(List<Item> items, int index, int remainingCapacity, long deadlineMillis) {
-        if (System.currentTimeMillis() > deadlineMillis) {
-            throw new RuntimeException("Divide and Conquer timeout: exceeded 1 minute limit.");
+        // Sub-problem 2: take this item (only if it fits).
+        Item item = items.get(index);
+        if (item.getWeight() > capacity) {
+            return skip;
         }
+        int take = item.getValue() + bestValue(items, index + 1, capacity - item.getWeight());
 
-        if (index >= items.size() || remainingCapacity <= 0) {
-            return new BranchResult(0, 0, new ArrayList<>());
-        }
-
-        // Exclude current item
-        BranchResult excludeBranch = solveRecursive(items, index + 1, remainingCapacity, deadlineMillis);
-
-        Item currentItem = items.get(index);
-        if (currentItem.getWeight() > remainingCapacity) {
-            return excludeBranch;
-        }
-
-        // Include current item
-        BranchResult includeSubproblem = solveRecursive(items, index + 1, remainingCapacity - currentItem.getWeight(), deadlineMillis);
-        List<Item> includedItems = new ArrayList<>(includeSubproblem.items);
-        includedItems.add(currentItem);
-
-        BranchResult includeBranch = new BranchResult(
-                currentItem.getValue() + includeSubproblem.value,
-                currentItem.getWeight() + includeSubproblem.weight,
-                includedItems
-        );
-
-        // Combine results by picking the higher total value
-        if (includeBranch.value > excludeBranch.value) {
-            return includeBranch;
-        }
-        return excludeBranch;
+        // Combine: choose the better answer.
+        return Math.max(skip, take);
     }
 }
